@@ -15,6 +15,7 @@ IMU + visual odometry (+ optional absolute pose fixes) fusion on the
 ```
 python_implementation/   reference implementation + TUM-VI replay, simulation, Jacobian tests
 cpp_implementation/      C++17 / Eigen port of both back ends + TUM-VI replay, simulation, tests
+                         (reproduces every Python number; ESKF 0.04 ms/frame, smoother 3-12 ms/keyframe)
 ```
 
 ## Pipeline

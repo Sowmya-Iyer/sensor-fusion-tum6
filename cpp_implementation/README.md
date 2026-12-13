@@ -20,7 +20,7 @@ tests/test_jacobians.cpp           analytic vs numeric factor Jacobians, ESKF up
 You need CMake 3.16 or newer, a C++17 compiler and Eigen 3.3 or newer.
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release          # add -DEigen3_DIR=... if Eigen is not found
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # if Eigen is not found: -DEIGEN3_INCLUDE_DIR=/path/to/eigen-3.4.0
 cmake --build build --config Release -j
 ctest --test-dir build -C Release --output-on-failure
 ```
@@ -36,12 +36,24 @@ python export_vo_csv.py $DS $OUT
 ./build/replay_tumvi $DS $OUT fgo
 ```
 
-## Status
+## Verification
 
-> **This port has not been compiled yet.** It was written alongside the verified Python code but has not been
-> built, because there was no Eigen or CMake on the machine where it was written. The tests are the acceptance
-> check:
-> - `test_jacobians` must report errors below 1e-6.
-> - `sim_consistency` should give an ESKF ANEES of about 6.
-> - `replay_tumvi` should reproduce the Python tables in the top-level README to within floating-point
->   differences.
+These results are from a build with GCC 16.2 (MinGW-w64), Eigen 3.4.0 and CMake 3.31, in Release mode.
+
+- **`test_jacobians`:** every analytic factor Jacobian matches a numeric one to within 9e-10, and the ESKF update
+  checks pass.
+- **`sim_consistency 10 60`:** the ESKF ANEES is 6.27 without fixes and 6.43 with fixes every 2 s, against an
+  expected 6. VO NIS is 6.0, abs NIS 5.8 and the FGO VO chi2 is 6.0. FGO smoothing gives about 0.055 m, against
+  0.095 m for the ESKF.
+- **`replay_tumvi eskf` and `replay_tumvi fgo`:** every row matches the Python tables in the top-level README to
+  the printed precision. Both languages read the same exported VO and fix stream.
+
+Timing on room1_512_16 (laptop CPU, single thread):
+
+| | Python (NumPy) | C++ (Eigen, -O3) |
+|---|---|---|
+| ESKF, per camera frame | 3–4 ms | 0.04–0.1 ms |
+| Fixed-lag smoother, per keyframe (window 10, 3 GN iterations) | 230–1600 ms | 3–12 ms |
+| Full ESKF table (13 runs over 141 s of data) | ~3 min | 3 s |
+
+Set `SF_DEBUG=1` to make `sim_consistency` print statistics for each run.

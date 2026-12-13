@@ -98,7 +98,7 @@ namespace sf
       inject(K * r);
       const MatN A = MatN::Identity() - K * H;
       P_ = A * P_ * A.transpose() + K * Rm * K.transpose();   // Joseph form
-      P_ = 0.5 * (P_ + P_.transpose());
+      P_ = (0.5 * (P_ + P_.transpose())).eval();   // eval: avoid reading P_ while writing it
       res.accepted = true;
       return res;
    }

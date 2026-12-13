@@ -136,6 +136,18 @@ int main(int argc, char** argv)
             }
             anees[ci++] += e / runs;
          }
+         if (std::getenv("SF_DEBUG"))
+         {
+            double mv = 0.0, mx = 0.0;
+            size_t imax = 0;
+            for (size_t q = 0; q < f.vo_nis.size(); ++q)
+            {
+               mv += f.vo_nis[q] / f.vo_nis.size();
+               if (f.vo_nis[q] > mx) { mx = f.vo_nis[q]; imax = q; }
+            }
+            std::printf("  run %d abs=%d: VO NIS mean %.2f max %.1f at frame %zu, last NEES %.1f, |v| %.2f, |ba| %.3f |bg| %.4f\n",
+                        r, use_abs, mv, mx, imax, f.nees(makePose(T.back().R, T.back().p)), f.v().norm(), f.ba().norm(), f.bg().norm());
+         }
          vo_nis.insert(vo_nis.end(), f.vo_nis.begin(), f.vo_nis.end());
          abs_nis.insert(abs_nis.end(), f.abs_nis.begin(), f.abs_nis.end());
       }
