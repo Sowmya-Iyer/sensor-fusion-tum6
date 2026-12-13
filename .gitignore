@@ -1,0 +1,22 @@
+# data and generated artefacts
+*.tar
+*.bag
+*.pkl
+*.csv
+!cpp_implementation/tests/data/*.csv
+results_*.json
+*.log
+cache/
+data/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# c++
+build/
+out/
+.vs/
+CMakeUserPresets.json
