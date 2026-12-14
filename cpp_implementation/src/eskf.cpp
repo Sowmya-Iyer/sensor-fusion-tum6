@@ -80,6 +80,8 @@ namespace sf
       Mat6         S   = H * PHt + Rm;
       UpdateResult res;
       res.nis = r.dot(S.ldlt().solve(r));
+      last_r_ = r;
+      last_S_ = S;
       if (opt.gate && res.nis > *opt.gate)
       {
          return res;
@@ -103,18 +105,32 @@ namespace sf
       return res;
    }
 
-   UpdateResult Eskf::updateVo(const Mat4& D, const Mat6& Rm, const UpdateOptions& opt)
+   void Eskf::voResidual(const Mat4& D, Vec6& r, Mat6N& H) const
    {
       const Vec3 u     = Rc_.transpose() * (p_ - pc_);
       const Mat3 dRhat = Rc_.transpose() * R_;
-      Vec6       r;
       r << D.topRightCorner<3, 1>() - u, so3Log(dRhat.transpose() * D.topLeftCorner<3, 3>());
-      Mat6N H = Mat6N::Zero();
+      H.setZero();
       H.block<3, 3>(0, 0)  = Rc_.transpose();
       H.block<3, 3>(0, 15) = -Rc_.transpose();
       H.block<3, 3>(0, 18) = skew(u);
       H.block<3, 3>(3, 6)  = Mat3::Identity();
       H.block<3, 3>(3, 18) = -dRhat.transpose();
+   }
+
+   std::pair<Vec6, Mat6> Eskf::voInnovation(const Mat4& D, const Mat6& Rm) const
+   {
+      Vec6  r;
+      Mat6N H;
+      voResidual(D, r, H);
+      return { r, H * P_ * H.transpose() + Rm };
+   }
+
+   UpdateResult Eskf::updateVo(const Mat4& D, const Mat6& Rm, const UpdateOptions& opt)
+   {
+      Vec6  r;
+      Mat6N H;
+      voResidual(D, r, H);
       const UpdateResult res = update(r, H, Rm, opt);
       vo_nis.push_back(res.nis);
       if (!res.accepted)
@@ -138,6 +154,43 @@ namespace sf
          ++abs_rejected;
       }
       return res;
+   }
+
+   void Eskf::relocalise(const Mat4& A, double pos_var, double rot_var, double vel_var)
+   {
+      p_ = A.topRightCorner<3, 1>();
+      R_ = A.topLeftCorner<3, 3>();
+      MatN P = MatN::Zero();
+      P.block<6, 6>(9, 9) = P_.block<6, 6>(9, 9);
+      P.block<3, 3>(0, 0) = pos_var * Mat3::Identity();
+      P.block<3, 3>(3, 3) = vel_var * Mat3::Identity();
+      P.block<3, 3>(6, 6) = rot_var * Mat3::Identity();
+      P_ = P;
+      clone(clone_id_);
+   }
+
+   void Eskf::reopenBlock(int first, double var)
+   {
+      Vec3 d;
+      for (int k = 0; k < 3; ++k)
+      {
+         d(k) = std::max(P_(first + k, first + k), var);
+      }
+      P_.middleRows<3>(first).setZero();
+      P_.middleCols<3>(first).setZero();
+      P_.block<3, 3>(first, first) = d.asDiagonal();
+   }
+
+   void Eskf::reopenBias(double sigma_ba, double sigma_bg)
+   {
+      reopenBlock(9, sigma_ba * sigma_ba);
+      reopenBlock(12, sigma_bg * sigma_bg);
+   }
+
+   void Eskf::reopenMotion(double pos_var, double vel_var)
+   {
+      reopenBlock(0, pos_var);
+      reopenBlock(3, vel_var);
    }
 
    Mat6 Eskf::poseCov() const

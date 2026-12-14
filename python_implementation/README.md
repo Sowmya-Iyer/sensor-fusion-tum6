@@ -13,6 +13,9 @@
 | `metrics.py` | ATE (Umeyama SE(3) alignment), RPE, rotation error |
 | `test_jacobians.py` | Analytic vs numeric factor Jacobians |
 | `export_vo_csv.py` | Writes the VO and the seeded fix streams to CSV for the C++ replay |
+| `fail_operational.py` | `HealthMonitor`: input gate, channel health, VO/IMU fault isolation, FULL → DEGRADED → DEAD_RECKONING → CONTROLLED_STOP mode ladder |
+| `faults.py` | Deterministic fault injection (dropout, frozen, bias, scale, outlier, offset, timestamp faults) and the 18 scenarios |
+| `fail_op_replay.py` | Event-driven replay of the recorded run with injected faults, supervised vs unsupervised, scoring |
 
 ## Setup
 
@@ -38,7 +41,12 @@ python replay.py $DS $OUT eskf           # ESKF table (~3 min)
 python replay.py $DS $OUT fgo            # ESKF vs FGO table (~30 min: the Python smoother is not optimised)
 python replay.py $DS $OUT sweep          # VO / IMU noise sweep
 python export_vo_csv.py $DS $OUT         # inputs for cpp_implementation
+python fail_op_replay.py $DS $OUT calibrate   # fault-free run: kappa, bias-test and bias-jump levels (~10 s)
+python fail_op_replay.py $DS $OUT scenarios   # 18 fault scenarios, supervised vs unsupervised (~3.5 min)
+python fail_op_replay.py $DS $OUT export      # nominal streams for cpp_implementation/fail_op_replay
 ```
+
+Set `FAILOP_LOG=1` to print each scenario's mode timeline and the monitor's decisions.
 
 Use `python -I` if the dataset or cache directory is your working directory.
 

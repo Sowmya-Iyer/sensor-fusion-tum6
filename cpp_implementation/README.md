@@ -10,9 +10,13 @@ include/sf/eskf.hpp                Eskf: propagate, clone, updateVo, updateAbs (
 include/sf/fixed_lag_smoother.hpp  Preintegration, factors, FixedLagSmoother (GN + marginalisation)
 include/sf/tumvi.hpp               TUM-VI IMU / mocap readers, VO + fix CSV readers
 include/sf/metrics.hpp             ATE (Umeyama), RPE, rotation error
+include/sf/fail_operational.hpp    HealthMonitor: input gate, channel health, VO/IMU isolation, mode ladder
+include/sf/faults.hpp              deterministic fault injection + the 18 validation scenarios
 apps/replay_tumvi.cpp              TUM-VI replay: ESKF variants (incl. latency rollback), ESKF vs FGO
+apps/fail_op_replay.cpp            fault-injection validation of the fail-operational pose
 apps/sim_consistency.cpp           Monte-Carlo NEES / NIS and ESKF vs FGO on simulated data
 tests/test_jacobians.cpp           analytic vs numeric factor Jacobians, ESKF update checks
+tests/test_fail_operational.cpp    input gate, mode-ladder hysteresis, fault injection (no dataset needed)
 ```
 
 ## Build
@@ -34,6 +38,10 @@ python export_vo_csv.py $DS $OUT
 ./build/sim_consistency 10 60
 ./build/replay_tumvi $DS $OUT eskf
 ./build/replay_tumvi $DS $OUT fgo
+
+# fail-operational validation: export the nominal streams once, faults are injected in C++
+python fail_op_replay.py $DS $OUT export            # writes $OUT/failop_streams/
+./build/fail_op_replay $OUT/failop_streams results_failop_cpp.csv [--log]
 ```
 
 ## Verification
@@ -47,13 +55,17 @@ These results are from a build with GCC 16.2 (MinGW-w64), Eigen 3.4.0 and CMake 
   0.095 m for the ESKF.
 - **`replay_tumvi eskf` and `replay_tumvi fgo`:** every row matches the Python tables in the top-level README to
   the printed precision. Both languages read the same exported VO and fix stream.
+- **`fail_op_replay`:** all 18 fault scenarios match `fail_op_replay.py scenarios`. The worst mode, rollback count
+  and integrity-violation counts are identical, detection and recovery times agree to 1 ms, and maximum errors
+  agree to 1e-6 m. `test_fail_operational` passes.
 
 Timing on room1_512_16 (laptop CPU, single thread):
 
 | | Python (NumPy) | C++ (Eigen, -O3) |
 |---|---|---|
-| ESKF, per camera frame | 3–4 ms | 0.04–0.1 ms |
-| Fixed-lag smoother, per keyframe (window 10, 3 GN iterations) | 230–1600 ms | 3–12 ms |
+| ESKF, per camera frame | 3â€“4 ms | 0.04â€“0.1 ms |
+| Fixed-lag smoother, per keyframe (window 10, 3 GN iterations) | 230â€“1600 ms | 3â€“12 ms |
 | Full ESKF table (13 runs over 141 s of data) | ~3 min | 3 s |
+| Fail-operational suite (18 scenarios, supervised + unsupervised) | ~3.5 min | 3.2 s (about 2 Âµs per event) |
 
 Set `SF_DEBUG=1` to make `sim_consistency` print statistics for each run.

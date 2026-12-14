@@ -15,6 +15,7 @@
 
 #include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace sf
@@ -63,6 +64,23 @@ namespace sf
       /// A: absolute world pose of the body.
       UpdateResult updateAbs(const Mat4& A, const Mat6& Rm, const UpdateOptions& opt = {});
 
+      /// VO innovation and its covariance WITHOUT updating (shadow test of a source on probation).
+      std::pair<Vec6, Mat6> voInnovation(const Mat4& D, const Mat6& Rm) const;
+
+      /// Reset the pose to an absolute fix (after dead reckoning / a stop, or detected filter drift).
+      /// Biases and velocity are kept; their correlations with the pose are dropped.
+      void relocalise(const Mat4& A, double pos_var, double rot_var, double vel_var = 0.25);
+
+      /// Re-open the bias uncertainty (a bias shift is suspected) so the next updates re-estimate it.
+      void reopenBias(double sigma_ba, double sigma_bg);
+
+      /// Re-open position / velocity uncertainty (filter frozen through an IMU outage, possible contamination).
+      void reopenMotion(double pos_var, double vel_var);
+
+      /// Innovation r and its covariance S (before any Huber inflation) of the last update attempt.
+      const Vec6& lastInnovation() const { return last_r_; }
+      const Mat6& lastInnovationCov() const { return last_S_; }
+
       Mat4   pose() const { return makePose(R_, p_); }
       Mat4   clonePose() const { return makePose(Rc_, pc_); }
       Mat6   poseCov() const;
@@ -83,6 +101,8 @@ namespace sf
    private:
       UpdateResult update(const Vec6& r, const Mat6N& H, Mat6 Rm, const UpdateOptions& opt);
       void         inject(const VecN& dx);
+      void         voResidual(const Mat4& D, Vec6& r, Mat6N& H) const;
+      void         reopenBlock(int first, double var);
 
       Vec3     p_, v_, ba_, bg_, g_;
       Mat3     R_;
@@ -91,5 +111,7 @@ namespace sf
       long     clone_id_ = -1;
       MatN     P_        = MatN::Zero();
       ImuNoise q_;
+      Vec6     last_r_ = Vec6::Zero();
+      Mat6     last_S_ = Mat6::Identity();
    };
 }

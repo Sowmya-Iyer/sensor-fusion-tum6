@@ -20,6 +20,8 @@ endif()
 
 add_library(sf
   src/eskf.cpp
+  src/fail_operational.cpp
+  src/faults.cpp
   src/fixed_lag_smoother.cpp
   src/metrics.cpp
   src/tumvi.cpp)
@@ -34,6 +36,9 @@ endif()
 add_executable(replay_tumvi apps/replay_tumvi.cpp)
 target_link_libraries(replay_tumvi PRIVATE sf)
 
+add_executable(fail_op_replay apps/fail_op_replay.cpp)
+target_link_libraries(fail_op_replay PRIVATE sf)
+
 add_executable(sim_consistency apps/sim_consistency.cpp)
 target_link_libraries(sim_consistency PRIVATE sf)
 
@@ -41,4 +46,7 @@ enable_testing()
 add_executable(test_jacobians tests/test_jacobians.cpp)
 target_link_libraries(test_jacobians PRIVATE sf)
 add_test(NAME jacobians COMMAND test_jacobians)
+add_executable(test_fail_operational tests/test_fail_operational.cpp)
+target_link_libraries(test_fail_operational PRIVATE sf)
+add_test(NAME fail_operational COMMAND test_fail_operational)
 add_test(NAME sim_consistency COMMAND sim_consistency 3 30)

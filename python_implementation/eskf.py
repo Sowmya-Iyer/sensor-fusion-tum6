@@ -100,6 +100,7 @@ class ESKF:
         S = H @ self.P @ H.T + Rm
         Sinv_r = np.linalg.solve(S, r)
         nis = float(r @ Sinv_r)
+        self.last_innov = (r, S)
         if gate is not None and nis > gate:
             return nis, False
         if huber_k is not None:
@@ -116,8 +117,7 @@ class ESKF:
         self.P = 0.5 * (self.P + self.P.T)
         return nis, True
 
-    def update_vo(self, D, Rm, gate=None, huber_k=None):
-        """D: 4x4 body-frame displacement from the cloned frame to now (T_clone^-1 * T_now)."""
+    def _vo_residual(self, D):
         u = self.Rc.T @ (self.p - self.pc)
         dR_hat = self.Rc.T @ self.R
         r = np.concatenate([D[:3, 3] - u, so3_log(dR_hat.T @ D[:3, :3])])
@@ -127,6 +127,16 @@ class ESKF:
         H[0:3, 18:21] = skew(u)
         H[3:6, 6:9] = I3
         H[3:6, 18:21] = -dR_hat.T
+        return r, H
+
+    def vo_innovation(self, D, Rm):
+        """Innovation and its covariance WITHOUT updating (shadow test of a source on probation)."""
+        r, H = self._vo_residual(D)
+        return r, H @ self.P @ H.T + Rm
+
+    def update_vo(self, D, Rm, gate=None, huber_k=None):
+        """D: 4x4 body-frame displacement from the cloned frame to now (T_clone^-1 * T_now)."""
+        r, H = self._vo_residual(D)
         nis, ok = self._update(r, H, Rm, gate, huber_k)
         self.stats["vo_nis"].append(nis)
         if not ok:
@@ -144,6 +154,35 @@ class ESKF:
         if not ok:
             self.stats["abs_rej"] += 1
         return ok
+
+    def relocalise(self, T, pos_var, rot_var, vel_var=0.25):
+        """Reset the pose to an absolute fix (after dead reckoning / a stop, or detected filter drift).
+        Biases and velocity are kept; their correlations with the pose are dropped."""
+        self.p = T[:3, 3].copy()
+        self.R = T[:3, :3].copy()
+        P = np.zeros_like(self.P)
+        P[9:15, 9:15] = self.P[9:15, 9:15]
+        P[0:3, 0:3] = pos_var * I3
+        P[3:6, 3:6] = vel_var * I3
+        P[6:9, 6:9] = rot_var * I3
+        self.P = P
+        self.clone(self.clone_id)
+
+    def reopen_motion(self, pos_var, vel_var):
+        """Re-open position / velocity uncertainty (e.g. after the filter was frozen through an IMU outage)."""
+        for sl, var in ((slice(0, 3), pos_var), (slice(3, 6), vel_var)):
+            d = np.maximum(np.diag(self.P[sl, sl]), var)
+            self.P[sl, :] = 0.0
+            self.P[:, sl] = 0.0
+            self.P[sl, sl] = np.diag(d)
+
+    def reopen_bias(self, sigma_ba, sigma_bg):
+        """Re-open the bias uncertainty (supervisor suspects a bias shift) so the next updates re-estimate it."""
+        for sl, var in ((slice(9, 12), sigma_ba ** 2), (slice(12, 15), sigma_bg ** 2)):
+            d = np.maximum(np.diag(self.P[sl, sl]), var)
+            self.P[sl, :] = 0.0
+            self.P[:, sl] = 0.0
+            self.P[sl, sl] = np.diag(d)
 
     # ------------------------------------------------------------------ outputs
     def pose(self):
